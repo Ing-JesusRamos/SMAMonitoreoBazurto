@@ -1,0 +1,29 @@
+# Dependencias SOLO del modo --real (camara y microfono).
+#
+# Van aparte de requirements.txt a proposito: opencv pesa casi 100 MB y
+# quien solo quiera la demo simulada no tiene por que descargarlo ni tener
+# camara.
+#
+#     .venv\Scripts\python.exe -m pip install -r requirements-real.txt
+#
+# Los altavoces NO necesitan nada nuevo: reproducen las locuciones de
+# audio/ con sounddevice y numpy, que ya estan aqui abajo por el
+# microfono, mas wave, que es biblioteca estandar. El correo tampoco:
+# smtplib es biblioteca estandar.
+#
+# Versiones verificadas en Python 3.14 el 17/11/2026.
+
+opencv-python==5.1.0
+sounddevice==0.5.6
+numpy==2.5.5
+
+# --- Clasificador del estado del contenedor ---
+# torch hace falta tambien EN EJECUCION, no solo al entrenar: cada
+# fotograma pasa por la red preentrenada para convertirse en embedding
+# antes de que el clasificador decida. Version CPU, no hace falta GPU.
+#
+#   .venv\Scripts\python.exe -m pip install torch torchvision ^
+#       --index-url https://download.pytorch.org/whl/cpu
+torch==2.15.0
+torchvision==0.29.2
+scikit-learn==1.9.1

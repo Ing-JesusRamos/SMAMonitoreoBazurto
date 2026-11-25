@@ -1,0 +1,26 @@
+# Entorno virtual: se reconstruye con requirements.txt
+.venv/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Generado en cada corrida
+bazurto_sma.db
+*.db-journal
+diagrama_ejecutado.md
+*.log
+
+# Credenciales: la plantilla es .env.ejemplo
+.env
+
+# Lo que depende de cada equipo y no se versiona: las fotos con que se
+# entrena y el modelo resultante. Se generan con herramientas/.
+dataset/
+dataset_respaldo/
+modelo/
+
+# Editores
+.vscode/
+.idea/
