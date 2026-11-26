@@ -36,6 +36,11 @@ subclase del entorno (`sma/entorno_real.py`) y los cinco agentes no cambian.
 convierte en un diagrama de secuencia en `diagrama_ejecutado.md`: quién
 habló con quién, en qué orden y si algún mensaje salió y nunca llegó.
 
+**Se puede ver en vivo.** Un panel web (FastAPI) lee esa misma base y
+muestra el contenedor, el gas, los mensajes entre agentes viajando por sus
+cables, los avisos, las incidencias y la salud de cada agente. El panel solo
+lee: el sistema no sabe que existe.
+
 ---
 
 ## Los cinco agentes
@@ -79,6 +84,14 @@ python -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
+### Con doble clic
+
+`Iniciar SMA.bat` pregunta si arrancar en modo **real** o **simulado**,
+levanta el panel, abre el navegador en <http://127.0.0.1:8000> y lanza el
+sistema. Al terminar, el panel sigue abierto con la última corrida.
+
+### A mano
+
 ```bash
 .venv\Scripts\python.exe main.py
 ```
@@ -104,6 +117,18 @@ sistema deje de insistir.
 Calla a los dos sensores ante el supervisor y dispara su cadena de
 corrección: incidencia, recálculo del riesgo y ticket al técnico.
 
+### El panel
+
+```bash
+.venv\Scripts\python.exe -m sma.panel
+```
+
+En otra terminal, con el sistema corriendo o después; se abre en
+<http://127.0.0.1:8000>. Cabe en una pantalla y se adapta a tableta y
+móvil. Abre la base en solo lectura y refresca cada 2 s. El gas y el
+llenado salen de los mensajes que envían los sensores, así que avanzan al
+ritmo de sus lecturas (cada 5 s en modo real), no en tiempo real.
+
 ---
 
 ## Tests
@@ -114,7 +139,7 @@ corrección: incidencia, recálculo del riesgo y ticket al técnico.
 
 Tardan unos cinco minutos y no necesitan dependencias extra:
 
-- **`test_modulos.py`**: la autocomprobación de cada módulo.
+- **`test_modulos.py`**: la autocomprobación de cada módulo, panel incluido.
 - **`test_flujo_simulado.py`**: el sistema completo en sus tres modos, más
   el caso de un reintento que ya no tiene sentido.
 - **`test_flujo_real.py`**: el modo `--real` completo, con dobles de prueba
@@ -159,6 +184,12 @@ sesión, la precisión que da no significa nada, y lo advierte.
 
 Abre una ventana con lo que ve la cámara y lo que el sistema cree que ve.
 Vigila sin límite de tiempo: se para con `q` en la ventana o con `Ctrl+C`.
+Esa misma imagen aparece en el panel, en el bloque del contenedor.
+
+**El gas se dispara con ruido sostenido**, medido en el propio micrófono
+cada 0,1 s. En modo real basta 1 s por encima del umbral (el simulado pide
+3 s), porque el micrófono con que se probó corta el sonido mantenido a los
+1,5 s por su supresor de ruido. Un golpe suelto no cuenta.
 
 ### Correo
 
@@ -191,13 +222,18 @@ no se envió.
 - **El supervisor audita una sola zona**, la primera, como alcance acotado
   del ejemplo.
 - **De la cámara y el micrófono solo salen números.** No se guarda ningún
-  fotograma ni audio, y nada sale del equipo salvo los avisos.
+  fotograma ni audio, y nada sale del equipo salvo los avisos. La única
+  excepción es la vista en vivo del panel, que solo escucha en `127.0.0.1`
+  (este equipo) y no graba nada.
+- **Todo corre en local.** El panel no tiene usuario ni contraseña: no está
+  pensado para publicarse en internet.
 
 ---
 
 ## Estructura
 
 ```
+Iniciar SMA.bat             arranque con doble clic (pregunta el modo)
 main.py                     punto de entrada
 sma/config.py               todos los umbrales y parametros
 sma/entorno.py              el mercado y sus zonas (simulado)
@@ -209,6 +245,7 @@ sma/canales.py              las salidas hacia personas
 sma/canales_reales.py       altavoces y correo
 sma/vision.py               el clasificador del contenedor
 sma/visor.py                de los mensajes guardados a diagramas
+sma/panel.py + panel.html   el panel web de solo lectura
 sma/persistencia.py         el registro en SQLite
 herramientas/               capturar fotos, entrenar, probar el correo
 tests/                      autocomprobaciones y flujos completos

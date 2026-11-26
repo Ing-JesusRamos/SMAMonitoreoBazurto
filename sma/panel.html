@@ -1,0 +1,498 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panel SMA Bazurto</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap">
+<style>
+  :root { --fondo:#F6F6F4; --sup:#FFFFFF; --linea:#E4E4E0; --pista:#EDEDEA; --tinta:#161616; --suave:#5E5E5E; --tenue:#A3A39E; --borde:#D4D4CF; --aviso:#B4410B; --aviso-claro:#FBEFE8; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--fondo); color: var(--tinta); font-family: Inter, system-ui, sans-serif; font-size: 12px; }
+  p { margin: 0; }
+  .mono { font-family: 'JetBrains Mono', monospace; }
+  .suave { color: var(--suave); }
+  button { font-family: inherit; cursor: pointer; min-height: 30px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--borde); background: var(--sup); color: var(--tinta); font-size: 11.5px; font-weight: 500; }
+  button[aria-pressed="true"] { background: var(--tinta); color: #fff; border-color: var(--tinta); }
+  button:focus-visible { outline: 2px solid #1D4ED8; outline-offset: 2px; }
+
+  .app { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100vh; }
+  header { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; padding: 8px 16px; border-bottom: 1px solid var(--linea); background: var(--sup); }
+  h1 { margin: 0; font-size: 14px; font-weight: 600; }
+  h2 { margin: 0; font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--suave); }
+  h3 { margin: 10px 0 4px; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--suave); }
+
+  main {
+    display: grid; gap: 10px; padding: 10px; min-height: 0;
+    grid-template-columns: 360px minmax(0, 1fr) 300px;
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: "res topo lado" "gas topo lado";
+  }
+  section { background: var(--sup); border: 1px solid var(--linea); border-radius: 10px; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+  .cab { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; justify-content: space-between; padding: 8px 12px; border-bottom: 1px solid var(--linea); }
+  .cuerpo { padding: 10px 12px; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+  #gas { grid-area: gas; } #res { grid-area: res; } #topo { grid-area: topo; } #lado { grid-area: lado; }
+
+  .medidor { position: relative; height: 18px; border-radius: 4px; background: var(--pista); }
+  .marca { position: absolute; width: 1px; background: var(--tenue); top: -3px; bottom: -3px; }
+  .etq { position: absolute; transform: translateX(-50%); text-align: center; white-space: nowrap; color: var(--suave); }
+  .pill { padding: 3px 8px; border-radius: 999px; border: 1px solid; font-size: 10px; font-weight: 600; letter-spacing: .04em; white-space: nowrap; }
+
+  .marco { flex: 1 1 auto; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 8px 12px; }
+  .lienzo { position: relative; width: 100%; max-width: calc((100vh - 230px) * 740 / 430); aspect-ratio: 740 / 430; container-type: inline-size; }
+  .nodo { position: absolute; transform: translate(-50%, -50%); width: clamp(80px, 15.5cqw, 130px); padding: .8cqw .6cqw; background: #fff; text-align: center; }
+  .nodo p:first-child { font-family: 'JetBrains Mono', monospace; font-size: max(9px, 1.45cqw); line-height: 1.25; word-break: break-word; }
+  .nodo p:last-child { font-size: max(8px, 1.15cqw); color: var(--suave); letter-spacing: .06em; margin-top: 1px; }
+  #paquete { position: absolute; transform: translate(-50%, -50%); z-index: 5; padding: 3px 7px; border-radius: 5px; color: #fff; font-size: max(9px, 1.3cqw); font-weight: 700; letter-spacing: .05em; white-space: nowrap; }
+
+  .leyenda { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 0 12px 8px; }
+  .leyenda span { display: inline-flex; align-items: center; gap: 6px; font-size: 10.5px; color: var(--suave); }
+  .fila { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; border-bottom: 1px solid var(--pista); font-size: 11.5px; }
+  .item { padding: 6px 0; border-bottom: 1px solid var(--pista); }
+  .vacio { color: var(--suave); font-size: 11px; padding: 4px 0; }
+
+  @media (max-width: 1199px) {
+    .app { height: auto; min-height: 100vh; }
+    main { grid-template-columns: 340px minmax(0, 1fr); grid-template-rows: auto auto auto; grid-template-areas: "res topo" "gas topo" "lado lado"; }
+    .lienzo { max-width: none; }
+    #lado .cuerpo { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; }
+  }
+  @media (max-width: 759px) {
+    main { grid-template-columns: minmax(0, 1fr); grid-template-areas: "res" "gas" "topo" "lado"; }
+    #lado .cuerpo { display: block; }
+    .marco { padding: 8px 4px; }
+    .nodo { width: 21cqw; padding: 3px 2px; }
+    .nodo p:first-child { font-size: 2.3cqw; }
+    .nodo p:last-child { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+  <div><h1>SMAMonitoreoBazurto</h1><p class="suave" style="font-size:11px">Mercado de Bazurto &middot; Cartagena</p></div>
+  <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+    <div id="zonas" role="group" aria-label="Zona" style="display:flex;gap:4px"></div>
+    <span id="vivo" style="display:inline-flex;align-items:center;gap:6px"><span id="punto" style="width:6px;height:6px;border-radius:50%"></span><span id="vivoTxt"></span></span>
+    <span id="reloj" class="mono suave" style="font-size:11px"></span>
+  </div>
+</header>
+
+<main>
+  <!-- Gas (en modo real: el microfono) -->
+  <section id="gas">
+    <div class="cab"><h2>Gas &middot; micr&oacute;fono en modo real</h2><span id="gasHace" class="mono suave" style="font-size:10px"></span></div>
+    <div class="cuerpo">
+      <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:8px">
+        <div>
+          <p class="mono"><span id="ppm" style="font-size:28px;font-weight:500;line-height:1;letter-spacing:-.02em">&mdash;</span> <span class="suave" style="font-size:11px">ppm-eq</span></p>
+          <p id="dbfs" class="suave" style="font-size:10.5px;margin-top:3px"></p>
+        </div>
+        <span id="estadoGas" class="pill"></span>
+      </div>
+
+      <div class="medidor" style="margin-top:12px">
+        <div id="zonaPeligro" style="position:absolute;right:0;top:0;bottom:0;border-radius:0 4px 4px 0;background:var(--aviso-claro)"></div>
+        <div id="barraGas" style="position:absolute;left:0;top:5px;height:8px;border-radius:3px;transition:width 400ms ease"></div>
+        <div id="marcas"></div>
+      </div>
+      <div id="etiquetas" class="mono" style="position:relative;height:26px;margin-top:5px;font-size:9.5px;line-height:1.3"></div>
+
+      <div style="display:flex;justify-content:space-between;gap:8px;margin-top:6px;font-size:11px">
+        <span>Sostenido sobre <span id="umbralTxt"></span></span><span id="sostTxt" class="mono" style="font-weight:600"></span>
+      </div>
+      <div style="margin-top:4px;height:3px;border-radius:99px;background:var(--pista);overflow:hidden"><div id="sostBar" style="height:100%;background:var(--aviso)"></div></div>
+      <p id="falta" class="suave" style="font-size:11px;line-height:1.4;margin-top:6px"></p>
+
+      <svg id="traza" viewBox="0 0 300 50" preserveAspectRatio="none" role="img" aria-label="Historial reciente del gas" style="width:100%;height:46px;margin-top:8px;display:block"></svg>
+      <p class="suave" style="font-size:10px">&uacute;ltimas lecturas &middot; la l&iacute;nea naranja es el umbral peligroso</p>
+    </div>
+  </section>
+
+  <!-- Contenedor (camara en modo real) -->
+  <section id="res">
+    <div class="cab"><h2>Contenedor &middot; c&aacute;mara en modo real</h2><span id="resHace" class="mono suave" style="font-size:10px"></span></div>
+    <div class="cuerpo" style="display:flex;flex-direction:column;gap:12px;flex:1 1 auto">
+      <!-- Vista en vivo: solo existe en modo real y solo en este equipo -->
+      <div id="vivoAviso" style="border:1px dashed var(--borde);border-radius:6px;padding:8px 10px;font-size:11px;line-height:1.4" class="suave">
+        <strong style="color:var(--tinta)">Vista en vivo de la c&aacute;mara</strong><br>
+        Aparece aqu&iacute; mientras corre <span class="mono">main.py --real</span>.
+      </div>
+      <div id="vivoCaja" style="display:none;flex:0 0 auto;position:relative;border-radius:6px;overflow:hidden;background:#000">
+        <img id="vivoImg" alt="Vista en vivo de la c&aacute;mara de zona_3" style="display:block;width:100%;aspect-ratio:16/9;object-fit:contain">
+        <span class="mono" style="position:absolute;bottom:6px;right:6px;padding:2px 6px;border-radius:4px;background:rgba(0,0,0,.6);color:#fff;font-size:9.5px;letter-spacing:.08em">EN VIVO &middot; LOCAL</span>
+      </div>
+      <div id="resFila" style="display:flex;gap:18px;align-items:stretch;flex:1 1 auto;min-height:170px;max-height:260px">
+        <!-- El contenedor dibujado a partir del llenado que informo el sensor -->
+        <div id="cuboCol" style="flex:0 0 120px;display:flex;flex-direction:column;justify-content:flex-end;position:relative;padding-top:22px">
+          <div id="rebose" style="position:absolute;top:0;left:10px;right:10px;height:20px;display:none" aria-hidden="true">
+            <span style="position:absolute;left:8%;bottom:2px;width:14px;height:10px;background:var(--aviso);border-radius:2px;transform:rotate(-14deg)"></span>
+            <span style="position:absolute;left:44%;bottom:6px;width:10px;height:10px;background:var(--aviso);border-radius:50%"></span>
+            <span style="position:absolute;left:72%;bottom:1px;width:16px;height:8px;background:var(--aviso);border-radius:2px;transform:rotate(10deg)"></span>
+          </div>
+          <div role="img" id="cubo" aria-label="Llenado del contenedor" style="position:relative;flex:1 1 auto;min-height:140px;border:2px solid var(--tinta);border-top:0;border-radius:0 0 8px 8px;overflow:hidden;background:#fff">
+            <div id="cuboRelleno" style="position:absolute;left:0;right:0;bottom:0;height:0;background:var(--tinta);transition:height 600ms ease"></div>
+            <div id="cuboUmbral" style="position:absolute;left:-2px;right:-2px;border-top:1.5px dashed var(--aviso)"></div>
+          </div>
+        </div>
+        <div style="flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:8px">
+          <p class="suave" style="font-size:10.5px">Clase que ve la c&aacute;mara</p>
+          <p id="clase" class="mono" style="font-size:26px;font-weight:500;line-height:1">&mdash;</p>
+          <div id="clases" style="display:flex;gap:4px;flex-wrap:wrap"></div>
+          <p class="mono" style="margin-top:auto"><span id="llenadoTxt" style="font-size:22px;font-weight:500"></span> <span class="suave" style="font-size:11px">de llenado</span></p>
+          <span id="fuera" class="pill" style="display:none;align-self:flex-start;color:var(--aviso);border-color:var(--aviso);background:var(--aviso-claro)">RESIDUOS FUERA</span>
+        </div>
+      </div>
+      <div class="fila"><span>Umbral de saturaci&oacute;n</span><span id="umbralLlen" class="mono"></span></div>
+      <div class="fila"><span>Tiempo sobre el l&iacute;mite</span><span id="persist" class="mono"></span></div>
+      <p class="suave" style="font-size:10.5px;line-height:1.4">&Uacute;ltimo evento de riesgo del sensor de residuos. La vista en vivo existe solo en modo real, solo se ve en este equipo y no se graba.</p>
+    </div>
+  </section>
+
+  <!-- Conversacion entre agentes -->
+  <section id="topo">
+    <div class="cab">
+      <h2>Conversaci&oacute;n entre agentes</h2>
+      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+        <button type="button" id="pausa">Pausar</button>
+        <span id="cola" class="mono suave" style="font-size:10.5px"></span>
+      </div>
+    </div>
+    <div class="marco">
+      <div class="lienzo">
+        <svg id="cables" viewBox="0 0 740 430" preserveAspectRatio="none" aria-hidden="true" style="position:absolute;inset:0;width:100%;height:100%;overflow:visible"></svg>
+        <div id="nodos"></div>
+        <div id="paquete" class="mono" style="display:none"></div>
+      </div>
+    </div>
+    <div class="leyenda">
+      <span><span style="width:18px;border-top:1.5px solid var(--tenue)"></span>FIPA-ACL</span>
+      <span><span style="width:18px;border-top:1.5px dashed var(--tenue)"></span>Hacia personas, no ACL</span>
+      <span><span style="width:10px;height:10px;border-radius:3px;border:1px solid var(--tenue)"></span>Agente</span>
+      <span><span style="width:10px;height:10px;border:1px dashed var(--tenue)"></span>Persona</span>
+      <span><span style="width:10px;height:10px;border-radius:2px;background:var(--aviso)"></span>Fallo o sin entregar</span>
+    </div>
+    <div style="padding:8px 12px;border-top:1px solid var(--linea);min-height:74px">
+      <div style="display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center">
+        <span id="etq" class="mono" style="padding:1px 6px;border-radius:4px;color:#fff;font-size:10px;font-weight:700"></span>
+        <span id="de" class="mono" style="font-size:11px"></span>
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#5E5E5E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"></path></svg>
+        <span id="a" class="mono" style="font-size:11px"></span>
+        <span id="cuando" class="mono suave" style="margin-left:auto;font-size:10.5px"></span>
+      </div>
+      <p id="contenido" class="mono" style="margin-top:5px;font-size:10.5px;line-height:1.45;word-break:break-word"></p>
+      <p id="nota" style="margin-top:3px;font-size:11px;line-height:1.45"></p>
+    </div>
+  </section>
+
+  <!-- Lateral -->
+  <section id="lado">
+    <div class="cuerpo">
+      <div>
+        <h2>Avisos a personas</h2>
+        <p class="suave" style="font-size:10.5px;margin:2px 0 4px">Se confirma que sali&oacute;, no que alguien lo oyera.</p>
+        <div id="avisos"></div>
+        <h3>Incidencias del supervisor</h3>
+        <div id="incidencias"></div>
+      </div>
+      <div>
+        <h3>Salud de los agentes</h3>
+        <div id="agentes"></div>
+        <h3>Configuraci&oacute;n &middot; solo lectura</h3>
+        <div id="config"></div>
+      </div>
+    </div>
+  </section>
+</main>
+</div>
+
+<script>
+var AVISO = '#B4410B', TINTA = '#161616', CONSULTA_MS = 2000;
+var NODOS = {
+  sensor_residuos: [74, 78, 'agente'], sensor_aire: [74, 268, 'agente'], coordinador: [282, 173, 'agente'],
+  alertas: [476, 104, 'agente'], supervisor: [320, 368, 'agente'],
+  comunidad: [660, 62, 'persona'], autoridad: [660, 210, 'persona'], mantenimiento: [660, 350, 'persona']
+};
+var CABLES = [
+  ['sensor_residuos', 'coordinador'], ['sensor_aire', 'coordinador'], ['coordinador', 'alertas'],
+  ['supervisor', 'coordinador'], ['supervisor', 'alertas'], ['supervisor', 'sensor_aire'],
+  ['supervisor', 'sensor_residuos'], ['coordinador', 'sensor_residuos'], ['coordinador', 'sensor_aire'],
+  ['alertas', 'comunidad', 1], ['alertas', 'autoridad', 1], ['alertas', 'mantenimiento', 1]
+];
+var MALAS = { failure: 1, refuse: 1, disconfirm: 1, 'reject-proposal': 1 };
+var NOTAS = {
+  inform: 'Informa un hecho.', request: 'Pide una acción.', agree: 'Acepta antes de actuar.',
+  refuse: 'Se niega antes de actuar.', failure: 'Aceptó, lo intentó y falló.',
+  'query-if': 'Pregunta si algo es cierto.', confirm: 'Responde que sí.', disconfirm: 'Responde que no.',
+  subscribe: 'Se suscribe a los avisos de otro.', cfp: 'Abre una licitación.', propose: 'Hace una oferta.',
+  'accept-proposal': 'Acepta la oferta.', 'reject-proposal': 'Rechaza la oferta.'
+};
+
+function $(id) { return document.getElementById(id); }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+function coma(x, d) { return Number(x).toFixed(d).replace('.', ',').replace('-', '−'); }
+function hace(ts, ahora) {
+  if (!ts) return '';
+  var s = Math.max(0, Math.round((new Date(ahora) - new Date(ts)) / 1000));
+  return s < 60 ? 'hace ' + s + ' s' : s < 3600 ? 'hace ' + Math.round(s / 60) + ' min' : ts.slice(0, 16).replace('T', ' ');
+}
+function px(x) { return (x / 7.4) + '%'; }
+function py(y) { return (y / 4.3) + '%'; }
+
+var estado = null, zonaSel = null, configPintada = false;
+
+// ---------- Consulta periodica: el panel tira de la base (D2) ----------
+function consultar() {
+  fetch('/api/estado', { cache: 'no-store' })
+    .then(function (r) { return r.json(); })
+    .then(function (e) { estado = e; pintar(); encolar(e); })
+    .catch(function () { $('vivoTxt').textContent = 'Sin conexión con el panel'; $('punto').style.background = AVISO; });
+}
+
+function pintar() {
+  var e = estado;
+  $('reloj').textContent = e.generado.slice(11);
+  var zonas = Object.keys(e.zonas).sort();
+  // Por defecto, la primera zona con camara (la que tiene eventos del contenedor).
+  if (!zonaSel || zonas.indexOf(zonaSel) < 0) {
+    zonaSel = zonas.filter(function (z) { return e.zonas[z].residuos; })[0] || zonas[0] || null;
+  }
+  $('zonas').innerHTML = zonas.map(function (z) {
+    return '<button type="button" data-zona="' + esc(z) + '" aria-pressed="' + (z === zonaSel) + '">' + esc(z) + '</button>';
+  }).join('');
+
+  var z = zonaSel ? e.zonas[zonaSel] : null;
+  var ultima = z && z.aire ? z.aire.timestamp : null;
+  var fresco = ultima && (new Date(e.generado) - new Date(ultima)) / 1000 < 15;
+  $('vivoTxt').textContent = !e.hayBase ? 'Sin base: ejecuta main.py' : fresco ? 'Sistema activo' : 'Sin lecturas recientes';
+  $('punto').style.background = fresco ? TINTA : '#A3A39E';
+
+  if (!configPintada) pintarConfig(e);
+  pintarGas(e, z);
+  pintarResiduos(e, z);
+  pintarLado(e);
+}
+
+function pintarConfig(e) {
+  configPintada = true;
+  var c = e.config, k = e.calibracion, filas = [
+    ['Contenedor saturado', c.umbralLlenado + ' %'], ['Gases anómalos', c.umbralGases + ' ppm'],
+    ['Gas peligroso', c.umbralGasPeligroso + ' ppm'], ['Gas sostenido (simulado)', c.segundosGasSostenido + ' s'],
+    ['Peso llenado', coma(c.pesos.llenado, 2)], ['Peso gases', coma(c.pesos.gases, 2)], ['Peso persistencia', coma(c.pesos.persistencia, 2)]
+  ];
+  if (k) filas.push(['Micrófono suelo', coma(k.silencioDbfs, 0) + ' dBFS'], ['Micrófono tope', coma(k.ruidoMaximoDbfs, 0) + ' dBFS'], ['Retención del pico', k.ventanaPicoS + ' s'], ['Gas sostenido (real)', k.segundosGasSostenidoReal + ' s']);
+  $('config').innerHTML = filas.map(function (f) { return '<div class="fila"><span>' + f[0] + '</span><span class="mono">' + f[1] + '</span></div>'; }).join('');
+
+  // Escala del medidor: el rango de ppm-eq del microfono, o 0..1200 sin calibracion.
+  var min = k ? k.gasesMin : 0, max = k ? k.gasesMax : 1200;
+  var marcas = [[c.umbralGases, 'anómalo'], [c.umbralGasPeligroso, 'peligroso']];
+  if (k) marcas.unshift([min, 'suelo']), marcas.push([max, 'tope']);
+  var pos = function (p) { return Math.max(0, Math.min(100, (p - min) / (max - min) * 100)); };
+  $('zonaPeligro').style.left = pos(c.umbralGasPeligroso) + '%';
+  $('marcas').innerHTML = marcas.map(function (m) {
+    var peligro = m[0] === c.umbralGasPeligroso;
+    return '<div class="marca" style="left:' + pos(m[0]) + '%' + (peligro ? ';width:2px;margin-left:-1px;top:-5px;bottom:-5px;background:' + AVISO : '') + '"></div>';
+  }).join('');
+  $('etiquetas').innerHTML = marcas.map(function (m) {
+    var peligro = m[0] === c.umbralGasPeligroso;
+    var arriba = k ? coma(aDbfs(m[0], k), 1) : m[1];
+    var lado = pos(m[0]) < 4 ? 'transform:none' : pos(m[0]) > 96 ? 'transform:translateX(-100%)' : '';
+    return '<span class="etq" style="left:' + pos(m[0]) + '%;' + lado + (peligro ? ';color:' + AVISO + ';font-weight:700' : '') + '">' + arriba + '<br>' + m[0] + '</span>';
+  }).join('');
+  $('umbralTxt').textContent = c.umbralGasPeligroso;
+}
+
+// Inverso de entorno_real: ppm-eq -> dBFS.
+function aDbfs(ppm, k) { return k.silencioDbfs + (ppm - k.gasesMin) / (k.gasesMax - k.gasesMin) * (k.ruidoMaximoDbfs - k.silencioDbfs); }
+
+function pintarGas(e, z) {
+  var c = e.config, k = e.calibracion, a = z && z.aire;
+  if (!a) { $('ppm').textContent = '—'; $('estadoGas').textContent = 'SIN DATOS'; $('falta').textContent = ''; $('traza').innerHTML = ''; return; }
+  var ppm = a.concentracionGases, peligro = ppm >= c.umbralGasPeligroso, color = peligro ? AVISO : TINTA;
+  var min = k ? k.gasesMin : 0, max = k ? k.gasesMax : 1200;
+  $('ppm').textContent = Math.round(ppm); $('ppm').style.color = color;
+  $('dbfs').textContent = k ? '≈ ' + coma(aDbfs(ppm, k), 1) + ' dBFS de pico retenido' : '';
+  $('gasHace').textContent = hace(a.timestamp, e.generado);
+  $('barraGas').style.width = Math.max(0, Math.min(100, (ppm - min) / (max - min) * 100)) + '%';
+  $('barraGas').style.background = color;
+
+  var est = a.gasPeligroso ? 'EVENTO DE GAS' : peligro ? 'CONTANDO' : a.anomala ? 'ANÓMALO' : 'NORMAL';
+  var pill = $('estadoGas');
+  pill.textContent = est; pill.style.color = color; pill.style.borderColor = color; pill.style.background = peligro ? '#FBEFE8' : '#fff';
+
+  // En modo real la racha la mide el microfono cada 0,1 s; si el sensor ya
+  // confirmo el gas, esta completa aunque las lecturas sueltas no lo reflejen.
+  var s = a.gasPeligroso ? c.segundosGasSostenido : Math.min(z.segundosSobrePeligroso, c.segundosGasSostenido);
+  $('sostTxt').textContent = coma(s, 1) + ' / ' + coma(c.segundosGasSostenido, 1) + ' s';
+  $('sostTxt').style.color = s > 0 ? AVISO : '#5E5E5E';
+  $('sostBar').style.width = (s / c.segundosGasSostenido * 100) + '%';
+  var falta = c.umbralGasPeligroso - ppm;
+  $('falta').textContent = a.gasPeligroso ? 'Alcanzado: el sensor de aire informó gasPeligroso = true.'
+    : peligro ? 'Umbral alcanzado; falta que se sostenga (1 s en modo real, ' + c.segundosGasSostenido + ' s en simulado).'
+    : 'Faltan ' + Math.round(falta) + ' ppm-eq' + (k ? ' (' + coma(aDbfs(c.umbralGasPeligroso, k) - aDbfs(ppm, k), 1) + ' dB)' : '') + ' para el umbral peligroso.';
+
+  var h = z.historialGas, top = Math.max(max, 1);
+  var y = function (p) { return 50 - Math.max(0, Math.min(1, (p - min) / (top - min))) * 48 - 1; };
+  var puntos = h.map(function (p, i) { return (h.length < 2 ? 0 : i / (h.length - 1) * 300).toFixed(1) + ',' + y(p[1]).toFixed(1); }).join(' ');
+  $('traza').innerHTML = '<line x1="0" x2="300" y1="' + y(c.umbralGasPeligroso) + '" y2="' + y(c.umbralGasPeligroso) + '" stroke="' + AVISO + '" stroke-width="1" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"></line>' +
+    '<polyline points="' + puntos + '" fill="none" stroke="' + TINTA + '" stroke-width="1.5" vector-effect="non-scaling-stroke"></polyline>';
+}
+
+// Las clases del clasificador y el llenado que les asigna sma/vision.py.
+var CLASES = [['vacia', 15], ['llena', 90], ['rebosando', 100]];
+
+function pintarResiduos(e, z) {
+  var r = z && z.residuos, u = e.config.umbralLlenado;
+  $('cuboUmbral').style.bottom = u + '%';
+  $('umbralLlen').textContent = u + ' %';
+  var clase = r ? r.claseContenedor : '';
+  $('clases').innerHTML = CLASES.map(function (c) {
+    var on = c[0] === clase;
+    return '<span class="mono" style="padding:2px 6px;border-radius:4px;font-size:10px;border:1px solid ' + (on ? TINTA : '#D4D4CF') +
+      ';background:' + (on ? TINTA : '#fff') + ';color:' + (on ? '#fff' : '#5E5E5E') + '">' + c[0] + ' ' + c[1] + '</span>';
+  }).join('');
+  if (!r) {
+    $('clase').textContent = 'sin eventos'; $('llenadoTxt').textContent = '—'; $('cuboRelleno').style.height = '0';
+    $('persist').textContent = ''; $('resHace').textContent = ''; $('fuera').style.display = 'none'; $('rebose').style.display = 'none';
+    return;
+  }
+  // En modo simulado no hay camara: el sensor no informa clase.
+  $('clase').textContent = clase || 'sin cámara';
+  var lleno = r.nivel >= u, color = lleno ? AVISO : TINTA;
+  $('clase').style.color = color;
+  $('llenadoTxt').textContent = coma(r.nivel, 0) + ' %'; $('llenadoTxt').style.color = color;
+  $('cuboRelleno').style.height = Math.min(100, r.nivel) + '%';
+  $('cuboRelleno').style.background = color;
+  $('cubo').setAttribute('aria-label', 'Contenedor al ' + Math.round(r.nivel) + ' % de llenado');
+  $('rebose').style.display = r.residuosFueraContenedor ? '' : 'none';
+  $('persist').textContent = r.tiempoSobreLimite + ' min';
+  $('fuera').style.display = r.residuosFueraContenedor ? '' : 'none';
+  $('resHace').textContent = hace(r.timestamp, e.generado);
+}
+
+function pintarLado(e) {
+  $('avisos').innerHTML = e.emisiones.length ? e.emisiones.slice(0, 4).map(function (v) {
+    return '<div class="item"><div style="display:flex;justify-content:space-between;gap:8px"><strong>' + esc(v.canal) + ' &middot; ' + esc(v.destino) + '</strong>' +
+      '<span class="mono" style="font-size:10.5px;font-weight:600;color:' + (v.entregado ? TINTA : AVISO) + '">' + esc(v.radicado || 'sin entregar') + '</span></div>' +
+      '<p class="suave" style="margin-top:2px;font-size:11px;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(v.texto) + '</p></div>';
+  }).join('') : '<p class="vacio">Ningún aviso todavía.</p>';
+
+  $('incidencias').innerHTML = e.incidencias.length ? e.incidencias.slice(0, 3).map(function (i) {
+    return '<div class="item"><div style="display:flex;justify-content:space-between;gap:8px"><strong>' + esc(i.tipo) + '</strong><span class="mono suave" style="font-size:10px">' + esc(hace(i.timestamp, e.generado)) + '</span></div>' +
+      '<p class="suave" style="margin-top:2px;font-size:11px;line-height:1.4">' + esc(i.agente) + ' &middot; ' + esc(i.descripcion) + '</p></div>';
+  }).join('') : '<p class="vacio">Sin incidencias.</p>';
+
+  $('agentes').innerHTML = e.agentes.length ? e.agentes.map(function (g) {
+    var mal = g.salud === 'AVERIADO' || g.salud === 'DEGRADADO';
+    return '<div class="fila" title="' + esc(g.sintoma) + '"><span>' + esc(g.agente) + ' <span class="suave">' + esc((g.comportamiento || '').replace('Comportamiento', '')) + '</span></span>' +
+      '<span class="mono" style="color:' + (mal ? AVISO : TINTA) + '">' + esc(g.salud) + '</span></div>';
+  }).join('') : '<p class="vacio">Ningún agente ha declarado su estado.</p>';
+}
+
+// ---------- Vista en vivo (modo real) ----------
+// La sirve entorno_real y el panel la reenvia por su mismo puerto. Si no
+// esta (modo simulado o sistema apagado) se queda el dibujo y se reintenta.
+var vivoUrl = '/camara.mjpg';
+function vivo(si) {
+  $('vivoCaja').style.display = si ? '' : 'none';
+  $('vivoAviso').style.display = si ? 'none' : '';
+  // Con la imagen delante el dibujo sobra, y asi todo cabe en una pantalla.
+  $('cuboCol').style.display = si ? 'none' : '';
+  // Sin el dibujo, la fila ya no necesita altura propia: el espacio es de la imagen.
+  $('resFila').style.minHeight = si ? '0' : '170px';
+  $('resFila').style.flex = si ? '0 0 auto' : '1 1 auto';
+}
+$('vivoImg').addEventListener('load', function () { vivo(true); });
+$('vivoImg').addEventListener('error', function () {
+  vivo(false);
+  setTimeout(function () { $('vivoImg').src = vivoUrl + '?t=' + Date.now(); }, 10000);
+});
+$('vivoImg').src = vivoUrl;
+
+$('zonas').addEventListener('click', function (ev) {
+  var z = ev.target.getAttribute('data-zona');
+  if (z) { zonaSel = z; pintar(); }
+});
+
+// ---------- Topologia: cada mensaje nuevo viaja por su cable ----------
+var cola = [], vistos = {}, primeraVez = true, pausa = false, ritmo = 1400;
+
+function encolar(e) {
+  var nuevos = [];
+  e.mensajes.forEach(function (m) {
+    var clave = 'm' + m.orden;
+    if (vistos[clave]) return;
+    vistos[clave] = 1;
+    nuevos.push({ perf: m.performativa.toUpperCase(), de: m.emisor, a: m.receptor, protocolo: m.protocolo,
+      malo: !m.entregado || MALAS[m.performativa], perdido: !m.entregado, contenido: m.contenido, ts: m.timestamp });
+  });
+  e.emisiones.slice().reverse().forEach(function (v) {
+    var clave = 'e' + v.timestamp + v.canal + v.destino + v.radicado;
+    if (vistos[clave]) return;
+    vistos[clave] = 1;
+    nuevos.push({ perf: v.canal.toUpperCase(), de: 'alertas', a: v.canal, canal: true,
+      malo: !v.entregado, perdido: !v.entregado, contenido: (v.radicado || 'sin entregar') + '  ' + v.texto, ts: v.timestamp });
+  });
+  nuevos.sort(function (x, y) { return x.ts < y.ts ? -1 : x.ts > y.ts ? 1 : 0; });
+  // Al abrir el panel se repasan solo los ultimos, no toda la corrida.
+  if (primeraVez) { nuevos = nuevos.slice(-8); primeraVez = false; }
+  cola = cola.concat(nuevos.filter(function (n) { return NODOS[n.de] && NODOS[n.a]; }));
+  if (cola.length > 60) cola = cola.slice(-60);
+  $('cola').textContent = cola.length ? cola.length + ' en cola' : '';
+}
+
+function dibujarRed(paso) {
+  var color = paso && paso.malo ? AVISO : TINTA;
+  $('cables').innerHTML = CABLES.map(function (c) {
+    var p = NODOS[c[0]], q = NODOS[c[1]];
+    var usado = paso && ((c[0] === paso.de && c[1] === paso.a) || (c[1] === paso.de && c[0] === paso.a));
+    return '<line x1="' + p[0] + '" y1="' + p[1] + '" x2="' + q[0] + '" y2="' + q[1] + '" stroke="' + (usado ? color : '#D4D4CF') +
+      '" stroke-width="' + (usado ? 2 : 1) + '" vector-effect="non-scaling-stroke"' + (c[2] ? ' stroke-dasharray="5 4"' : '') + '></line>';
+  }).join('');
+  $('nodos').innerHTML = Object.keys(NODOS).map(function (k) {
+    var n = NODOS[k], activo = paso && (k === paso.de || k === paso.a), persona = n[2] === 'persona';
+    var borde = (activo ? '1.5px ' : '1px ') + (persona ? 'dashed ' : 'solid ') + (activo ? color : '#D4D4CF');
+    return '<div class="nodo" style="left:' + px(n[0]) + ';top:' + py(n[1]) + ';border:' + borde + ';border-radius:' + (persona ? '0' : '8px') + '">' +
+      '<p style="font-weight:' + (activo ? 700 : 500) + '">' + k + '</p><p>' + (persona ? 'PERSONA' : 'AGENTE') + '</p></div>';
+  }).join('');
+}
+
+function siguiente() {
+  if (pausa || !cola.length) return;
+  var paso = cola.shift();
+  $('cola').textContent = cola.length ? cola.length + ' en cola' : '';
+  var color = paso.malo ? AVISO : TINTA, etiqueta = paso.perdido ? paso.perf + '  no llegó' : paso.perf;
+  dibujarRed(paso);
+
+  var pq = $('paquete'), p0 = NODOS[paso.de], p1 = NODOS[paso.a], k = paso.perdido ? 0.56 : 1;
+  var vuelo = Math.round(ritmo * 0.55);
+  pq.style.display = ''; pq.textContent = etiqueta; pq.style.background = color;
+  // Primero sobre el emisor sin transicion; luego el destino con ella. Asi viaja.
+  pq.style.transition = 'none';
+  pq.style.left = px(p0[0]); pq.style.top = py(p0[1]);
+  void pq.offsetWidth;
+  pq.style.transition = 'left ' + vuelo + 'ms linear, top ' + vuelo + 'ms linear';
+  pq.style.left = px(p0[0] + (p1[0] - p0[0]) * k);
+  pq.style.top = py(p0[1] + (p1[1] - p0[1]) * k);
+
+  $('etq').textContent = etiqueta; $('etq').style.background = color;
+  $('de').textContent = paso.de; $('a').textContent = paso.a;
+  $('cuando').textContent = paso.ts ? paso.ts.slice(11) : '';
+  $('contenido').textContent = paso.contenido;
+  var nota = paso.canal ? 'No es ACL: es un aviso en lenguaje natural por el canal ' + paso.a + '.'
+    : (NOTAS[paso.perf.toLowerCase()] || '') + (paso.protocolo ? ' Protocolo ' + paso.protocolo + '.' : ' Sin protocolo: espontáneo.');
+  if (paso.perdido) nota += ' No consta que llegara.';
+  $('nota').textContent = nota; $('nota').style.color = paso.malo ? AVISO : '#5E5E5E';
+}
+
+$('pausa').addEventListener('click', function () { pausa = !pausa; this.textContent = pausa ? 'Reanudar' : 'Pausar'; });
+
+dibujarRed(null);
+consultar();
+setInterval(consultar, CONSULTA_MS);
+// Con mucha cola se acelera, para no quedarse atras del sistema.
+(function bucle() { siguiente(); setTimeout(bucle, cola.length > 12 ? 500 : ritmo); })();
+</script>
+</body>
+</html>

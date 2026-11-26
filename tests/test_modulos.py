@@ -22,6 +22,7 @@ MODULOS = [
     "sma.diagnostico",
     "sma.vision",
     "sma.visor --test",  # sin --test dibuja la base, que en un clon no existe
+    "sma.panel --test",  # sin --test levanta el servidor y no termina
     "sma.agentes.alertas",
     "sma.agentes.coordinador",
     "sma.agentes.supervisor",

@@ -1,11 +1,13 @@
 import math
 import threading
 import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import cv2
 import numpy as np
 import sounddevice as sd
 
+from sma import config
 from sma.entorno import MercadoBazurto, Zona, _acotar
 from sma.vision import ClasificadorContenedor
 
@@ -50,6 +52,50 @@ GASES_MAX = 1200.0
 # Mas alto no es gratis: un ruido de hace medio minuto seguiria contando
 # como contaminacion presente.
 VENTANA_PICO_S = 5.0
+
+# Una pausa para respirar no corta un grito sostenido. Mas larga que esto,
+# si: es que el ruido paro.
+TOLERANCIA_PAUSA_S = 0.5
+
+# En modo real basta 1 s, no los 3 s de config.SEGUNDOS_GAS_SOSTENIDO
+# (decision del usuario, 25/11/2026): el microfono de este equipo corta el
+# sonido sostenido a los ~1,5 s por su supresor de ruido, y con 3 s el gas
+# no se disparaba nunca. Un golpe suelto sigue sin contar: la racha se mide
+# sobre la media, que un bloque de 0,1 s no sube hasta el umbral.
+SEGUNDOS_GAS_SOSTENIDO_REAL = 1.0
+
+
+def _db_para_ppm(ppm: float) -> float:
+    return SILENCIO_DBFS + (ppm - GASES_MIN) / (GASES_MAX - GASES_MIN) * (
+        RUIDO_MAXIMO_DBFS - SILENCIO_DBFS
+    )
+
+
+class _Racha:
+    # Cuanto tiempo seguido lleva el ruido por encima del umbral de gas
+    # peligroso, medido bloque a bloque (cada 0,1 s). Antes se media con las
+    # lecturas del sensor, cada 5 s: hacian falta dos seguidas por encima, y
+    # un grito de 6 s caia casi siempre en una sola.
+    def __init__(self) -> None:
+        self._desde: float | None = None
+        self._bajo_desde: float | None = None
+
+    def anotar(self, sobre: bool, ahora: float) -> None:
+        if sobre:
+            self._bajo_desde = None
+            if self._desde is None:
+                self._desde = ahora
+        elif self._desde is not None:
+            if self._bajo_desde is None:
+                self._bajo_desde = ahora
+            elif ahora - self._bajo_desde > TOLERANCIA_PAUSA_S:
+                self._desde = self._bajo_desde = None
+
+    def segundos(self, ahora: float) -> float:
+        if self._desde is None:
+            return 0.0
+        fin = self._bajo_desde if self._bajo_desde is not None else ahora
+        return fin - self._desde
 
 # dBFS a partir de los cuales un bloque cuenta como pegado al tope. 0 dBFS
 # es el maximo absoluto del formato; se deja un decibelio de margen porque
@@ -108,6 +154,8 @@ class _Oido:
         # el sensor de gas; ver CAIDA_PICO_DB.
         self._nivel_max = SILENCIO_DBFS
         self._t_max = time.monotonic()
+        self._racha = _Racha()
+        self._umbral_gas_db = _db_para_ppm(config.UMBRAL_GAS_PELIGROSO)
         self._lock = threading.Lock()
         self._stream = sd.InputStream(
             samplerate=FRECUENCIA,
@@ -146,6 +194,9 @@ class _Oido:
             # suelta no da la zona por contaminada, pero un ruido sostenido
             # sube el nivel en pocos segundos.
             self._nivel = 0.8 * self._nivel + 0.2 * db
+            # Sobre la media, no sobre el pico retenido: el pico se queda
+            # arriba 5 s despues de callarse y contaria silencio como grito.
+            self._racha.anotar(self._nivel >= self._umbral_gas_db, ahora_bloque)
             # Maximo de la media YA suavizada, no del bloque crudo: un
             # portazo de 0.1 s solo mueve la media un 20% del hueco, asi que
             # sigue sin disparar el gas. Un grito de un segundo si.
@@ -168,6 +219,11 @@ class _Oido:
     def nivel_max_dbfs(self) -> float:
         with self._lock:
             return self._nivel_max
+
+    @property
+    def segundos_sobre_umbral(self) -> float:
+        with self._lock:
+            return self._racha.segundos(time.monotonic())
 
     @property
     def indicadores(self) -> dict[str, float]:
@@ -301,6 +357,71 @@ class _Vigia:
         self._hilo.join(timeout=2.0)
 
 
+# Vista en vivo para el panel. Solo 127.0.0.1: la imagen no sale de este
+# equipo y no se guarda en disco. Se sirve el ultimo fotograma anotado de la
+# ventana de OpenCV, asi que no anade ninguna lectura de la camara.
+PUERTO_VISTA = 8001
+FPS_VISTA = 10
+
+
+class _Transmision:
+    def __init__(self, fuente, puerto: int = PUERTO_VISTA) -> None:
+        self._vivo = True
+        transmision = self
+
+        class Manejador(BaseHTTPRequestHandler):
+            def do_GET(self) -> None:
+                if self.path != "/camara.mjpg":
+                    self.send_error(404)
+                    return
+                self.send_response(200)
+                # MJPEG: una respuesta que no termina, con un JPEG detras de
+                # otro. El navegador lo pinta en un <img> como video.
+                self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=frame")
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                try:
+                    while transmision._vivo:
+                        vista = fuente()
+                        if vista is not None:
+                            alto = int(640 * vista.shape[0] / vista.shape[1])
+                            ok, jpg = cv2.imencode(
+                                ".jpg", cv2.resize(vista, (640, alto)),
+                                [cv2.IMWRITE_JPEG_QUALITY, 70],
+                            )
+                            if ok:
+                                self.wfile.write(
+                                    b"--frame\r\nContent-Type: image/jpeg\r\n"
+                                    + f"Content-Length: {len(jpg)}\r\n\r\n".encode()
+                                    + jpg.tobytes() + b"\r\n"
+                                )
+                        time.sleep(1 / FPS_VISTA)
+                except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                    pass  # el navegador cerro la pestana
+
+            def log_message(self, *args) -> None:
+                pass
+
+        try:
+            self._srv = ThreadingHTTPServer(("127.0.0.1", puerto), Manejador)
+        except OSError as e:
+            # Sin vista en vivo el sistema sigue igual: es una comodidad del
+            # panel, no algo de lo que dependan los agentes.
+            print(f"[entorno real] sin vista en vivo: puerto {puerto} ocupado ({e})")
+            self._srv = None
+            self.puerto = None
+            return
+        self._srv.daemon_threads = True
+        self.puerto = self._srv.server_address[1]
+        threading.Thread(target=self._srv.serve_forever, daemon=True).start()
+
+    def cerrar(self) -> None:
+        self._vivo = False
+        if self._srv is not None:
+            self._srv.shutdown()
+            self._srv.server_close()
+
+
 class MercadoReal(MercadoBazurto):
     def __init__(self, indice_camara: int = 0, dispositivo_audio: int | None = None):
         super().__init__(semilla=None)
@@ -332,7 +453,11 @@ class MercadoReal(MercadoBazurto):
 
         self._ojo.calentar()
         self._vigia = _Vigia(self._ojo, self._vista, self.zona_con_camara)
+        self.ultima_vista = None  # la deja vista_anotada; la sirve _Transmision
+        self._transmision = _Transmision(lambda: self.ultima_vista)
         print("[entorno real] listo.")
+        if self._transmision.puerto:
+            print(f"   vista en vivo:       http://127.0.0.1:{self._transmision.puerto}/camara.mjpg")
         print("   zona_3 (Pescaderia): la camara clasifica su contenedor")
         print("   ambiente:            el nivel de ruido como sustituto del gas")
 
@@ -370,6 +495,11 @@ class MercadoReal(MercadoBazurto):
         zona.temperatura = 0.0
         zona.humedad = 0.0
         return zona
+
+    def evaluarGasPeligroso(self, idZona: str) -> bool:
+        self.obtenerZona(idZona)  # KeyError si la zona no existe, como el simulado
+        # Un solo microfono: la racha vale para las dos zonas (limitacion conocida).
+        return self._oido.segundos_sobre_umbral >= SEGUNDOS_GAS_SOSTENIDO_REAL
 
     def _gases_desde_ruido(self) -> float:
         db = self._oido.nivel_max_dbfs
@@ -443,9 +573,11 @@ class MercadoReal(MercadoBazurto):
                         escala, (0, 0, 0), int(9 * escala), cv2.LINE_AA)
             cv2.putText(vista, texto, posicion, cv2.FONT_HERSHEY_SIMPLEX,
                         escala, c, max(2, int(3 * escala)), cv2.LINE_AA)
+        self.ultima_vista = vista
         return vista
 
     def cerrar(self) -> None:
+        self._transmision.cerrar()
         # El orden importa: primero el vigia. Si se soltara la camara con el
         # hilo todavia leyendo, reventaria al usar un dispositivo cerrado.
         self._vigia.cerrar()
@@ -554,12 +686,35 @@ def _comprobar_pico(grito_dbfs: float, umbral_ppm: float) -> None:
     print(f"  pico retenido OK (umbral {umbral_ppm:.0f} ppm-eq = {umbral_db:.1f} dBFS)")
 
 
+def _comprobar_racha() -> None:
+    def medir(tramos: list[tuple[bool, float]]) -> float:
+        # tramos: (por encima del umbral, segundos), en bloques de 0,1 s.
+        r, t = _Racha(), 0.0
+        for sobre, dur in tramos:
+            for _ in range(round(dur * 10)):
+                r.anotar(sobre, t)
+                t += 0.1
+        return r.segundos(t)
+
+    s = config.SEGUNDOS_GAS_SOSTENIDO
+    assert medir([(True, 3.5)]) >= s, "3,5 s de grito seguido es gas sostenido"
+    assert medir([(True, 2.0)]) < s, "2 s no llegan"
+    assert medir([(True, 2.0), (False, 0.3), (True, 1.5)]) >= s, "respirar no corta la racha"
+    assert medir([(True, 1.5), (False, 1.0), (True, 1.5)]) < s, "una pausa larga la corta"
+    assert medir([(True, 4.0), (False, 0.3)]) >= s, "recien callado aun cuenta lo gritado"
+    assert medir([(True, 4.0), (False, 1.0)]) == 0.0, "callado del todo, vuelve a cero"
+    # Lo que mide de verdad el modo real con este microfono: gritos de ~1,5 s.
+    assert medir([(True, 1.5)]) >= SEGUNDOS_GAS_SOSTENIDO_REAL, "un grito de 1,5 s basta en modo real"
+    assert medir([(True, 0.5)]) < SEGUNDOS_GAS_SOSTENIDO_REAL, "medio segundo no"
+    print(f"  racha de gas OK (umbral {_db_para_ppm(config.UMBRAL_GAS_PELIGROSO):.1f} dBFS; "
+          f"modo real exige {SEGUNDOS_GAS_SOSTENIDO_REAL:.0f} s)")
+
+
 if __name__ == "__main__":
     # Comprobacion del modulo: `python -m sma.entorno_real`.
     # Necesita camara y microfono de verdad, y el modelo ya entrenado.
-    from sma import config
-
     _comprobar_pico(grito_dbfs=-47.3, umbral_ppm=config.UMBRAL_GAS_PELIGROSO)
+    _comprobar_racha()
     _comprobar_indicadores_imagen()
 
     # El microfono desenchufado no se puede provocar en una prueba -hay que

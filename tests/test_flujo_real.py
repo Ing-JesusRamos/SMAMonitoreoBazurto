@@ -30,6 +30,28 @@ class FuncionesPurasDelEntornoReal(unittest.TestCase):
     def test_un_grito_calibrado_cruza_el_umbral_de_gas(self):
         entorno_real._comprobar_pico(grito_dbfs=-47.3, umbral_ppm=config.UMBRAL_GAS_PELIGROSO)
 
+    def test_el_gas_sostenido_se_mide_en_el_microfono(self):
+        entorno_real._comprobar_racha()
+
+    def test_la_vista_en_vivo_sirve_jpeg_solo_en_local(self):
+        import urllib.error
+        import urllib.request
+
+        import numpy as np
+
+        t = entorno_real._Transmision(lambda: np.full((360, 640, 3), 120, np.uint8), puerto=0)
+        try:
+            self.assertEqual(t._srv.server_address[0], "127.0.0.1", "la imagen no sale del equipo")
+            with urllib.request.urlopen(f"http://127.0.0.1:{t.puerto}/camara.mjpg", timeout=5) as r:
+                self.assertIn("multipart/x-mixed-replace", r.headers["Content-Type"])
+                trozo = r.read(4096)
+            self.assertIn(b"--frame", trozo)
+            self.assertIn(b"\xff\xd8", trozo, "debe llegar un JPEG")
+            with self.assertRaises(urllib.error.HTTPError):
+                urllib.request.urlopen(f"http://127.0.0.1:{t.puerto}/otra", timeout=5)
+        finally:
+            t.cerrar()
+
     def test_mercado_real_ofrece_lo_mismo_que_el_simulado(self):
         # Los agentes no saben en que modo corren: todo lo que llaman en el
         # entorno simulado tiene que existir en el real.

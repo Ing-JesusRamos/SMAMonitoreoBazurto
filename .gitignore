@@ -9,6 +9,8 @@ __pycache__/
 # Generado en cada corrida
 bazurto_sma.db
 *.db-journal
+*.db-shm
+*.db-wal
 diagrama_ejecutado.md
 *.log
 

@@ -37,6 +37,7 @@ VOCES: list[str] = []
 class OidoFalso:
     nivel_dbfs = -40.0       # por encima de RUIDO_MAXIMO_DBFS: gas al tope
     nivel_max_dbfs = -40.0
+    segundos_sobre_umbral = 10.0  # ruido sostenido de sobra
     indicadores = {"segundos_sin_bloques": 0.1, "segundos_clavado": 0.1,
                    "segundos_saturado": 0.0}
 
